@@ -1,202 +1,140 @@
-# Heritage Conservation Copilot — مساعد ترميم التراث الطيني
+**English** | **[العربية](README.ar.md)**
 
-وكيل ذكي لدعم قرارات ترميم الجدران الطينية في حي الطريف (الدرعية). **الوكيل يقترح، والمختص يقرر.**
+# Heritage Conservation Copilot
 
-> ⚠️ **نموذج أولي (MVP).** كاشف التلف الحالي يعتمد على قواعد معالجة صور (OpenCV) وليس نموذجًا مدربًا على جدران الطريف.
-> لم تُقس دقته، ودرجات الثقة تقديرية غير معايرة. قاعدة المعرفة تجريبية وغير معتمدة. لا يُستخدم لأي تدخل ميداني قبل اعتماد مختص.
+An AI-assisted workflow for inspecting and documenting damage to historic mud-brick (adobe) walls, built for the At-Turaif district in Diriyah, Saudi Arabia. **The agent proposes; the conservation specialist decides.**
 
-> 📋 **للفريق:** الخطة الكاملة ونقطة الاستئناف في [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md).
+![CI](https://github.com/11mayarrr/heritage-conservation-copilot/actions/workflows/ci.yml/badge.svg)
+![Python](https://img.shields.io/badge/Python-3.11%2B-blue)
+![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688)
+![React](https://img.shields.io/badge/React-TypeScript-61dafb)
 
-## ما يفعله النظام
+> **Status: working prototype (MVP).** The default damage detector uses classical image processing (OpenCV), not a model trained on real At-Turaif walls. Its accuracy has not been measured and its confidence scores are uncalibrated estimates. The knowledge base is a draft that has not been reviewed by a specialist. Do not use it for any field intervention without specialist approval.
 
-| الخطوة (حسب خريطة إجراءات التحدي) | التنفيذ في MVP |
+| Dashboard | Damage map editor |
 |---|---|
-| 1. فحص الصورة | الوضوح (Laplacian)، السطوع، الاحتراق الضوئي، الدقة الدنيا. الصورة المرفوضة لا تُحفظ ويُطلب إعادة التصوير |
-| 2. إخفاء الوجوه | YuNet (مرفق في المشروع)، وHaar احتياطيًا، **قبل** أي تحليل أو تخزين. الأصل لا يُحفظ. إخفاء يدوي إضافي من الخريطة |
-| 3. تحديد التلف | محول قابل للاستبدال: `heuristic` (تشققات + مناطق داكنة "غير مؤكدة") أو `mock` (مناطق وهمية للعرض) أو `model` (نموذج مدرب لاحقًا) |
-| 4. تقدير الثقة | لكل منطقة درجة ثقة ومصدرها (`mock` / `heuristic_uncalibrated` / `model_unvalidated` / `expert`)، وعلامة "ثقة منخفضة" و"يحتاج فحصًا ميدانيًا" |
-| 5. اقتراح المعالجة | استرجاع من **مكتبة مغلقة** (`knowledge_base/*.json`) فقط، مع المصدر والصفحة ومقتطف حرفي. لا توصية للتلف غير المؤكد |
-| 6. المواد والأدوات | مرتبطة بكل منطقة وقابلة للتعديل، وتُجمع في **قائمة حسب موقع التلف** (كل مادة أو أداة مع مناطقها وخلاياها على الشبكة) في صفحة المعالجة والتقرير |
-| 7. الخريطة الموحدة | ألوان ثابتة + **شبكة مرجعية خاصة بكل جدار** (أو مؤقتة 6×4 إن لم تُحدد) + تنزيل PNG |
-| 8. مراجعة المختص | تعديل الحدود (سحب النقاط)، تغيير النوع والثقة والأولوية، حذف، إضافة يدوية، ملاحظات، ربط المعالجة |
-| 9. الاعتماد | اعتماد منطقة أو الحالة كاملة، أو إعادتها للمراجعة. أي تعديل بعد الاعتماد يلغيه تلقائيًا |
-| 10. المخرجات | تقرير HTML مستقل قابل للطباعة PDF، وسجل تعديلات كامل (المستخدم، الوقت، القيمة القديمة والجديدة، السبب) |
-| المقارنة الزمنية | محاذاة ORB + RANSAC مع تطبيع الإضاءة (CLAHE)، ثم مقارنة **مناطق التلف** (جديدة / زادت / لم تتغير / غير ظاهرة). تغير البكسلات يُعرض كمرشح منخفض الثقة فقط |
+| ![Dashboard](docs/screenshots/dashboard.jpg) | ![Damage map editor](docs/screenshots/atlas-editor.jpg) |
+| **Temporal comparison** | **Report** |
+| ![Temporal comparison](docs/screenshots/temporal-comparison.jpg) | ![Report](docs/screenshots/report.jpg) |
 
-يعرض كل فحص شريط **«خريطة إجراءات الوكيل»** بالخطوات العشر كما في شريحتي التحدي (`docs/challenge/`): المنفّذ (الوكيل أو المختص)، والمخرج، والمعيار، وحالة كل خطوة في هذه الحالة.
-وفي «قاعدة المعرفة» **مسرد التلف** (`knowledge_base/damage_glossary.json`): تعريف كل نوع، وما يُبحث عنه في الصورة، وما قد يُخلط معه. هو مسودة غير معتمدة حتى يُستبدل بالمسرد المعتمد.
+*Screenshots use synthetic images, not real walls.*
 
-خارج النطاق: مراقبة الزوار أو تحليل سلوكهم.
+## What it does
 
-### الشبكة المرجعية لكل جدار
+The system follows a ten-step inspection workflow taken from a heritage-conservation design challenge (slides in `docs/challenge/`).
 
-خريطة الإجراءات تطلب أن يكون الموقع على الجدار ثابتًا بين الزيارات، فلكل جدار شبكته:
+| Step | Implementation |
+|---|---|
+| 1. Image quality check | Sharpness (Laplacian), brightness, overexposure, minimum resolution. Rejected images are not stored; the user is asked to retake the photo. |
+| 2. Face anonymization | YuNet detector with a Haar fallback, applied **before** any analysis or storage. The original is never kept. Manual masking is available in the editor. |
+| 3. Damage detection | Swappable detector: `heuristic` (cracks and dark areas, flagged "unconfirmed"), `mock` (fixed demo regions), `synthetic_model` (trained on generated images only), or `model` (your own trained weights). |
+| 4. Confidence | Every region carries a score and its source, plus "low confidence" and "needs field inspection" flags. |
+| 5. Treatment suggestions | Retrieved from a **closed library** (`knowledge_base/*.json`) with source, page and a verbatim excerpt. No treatment is suggested for unconfirmed damage. |
+| 6. Materials and tools | Linked to each region, editable, and aggregated into a per-location list. |
+| 7. Unified damage map | Fixed color key and a per-wall reference grid, exportable as PNG. |
+| 8. Specialist review | Edit region boundaries, change type, confidence and priority, delete, add manually, annotate. |
+| 9. Approval | Approve a region or a whole inspection. Any later edit automatically revokes approval. |
+| 10. Outputs | Printable standalone HTML report and a full audit log (who, when, old and new value, reason). |
 
-- **تعريفها:** من «رفع الصور» عند تسجيل الجدار أو لاحقًا («تعديل الشبكة»): عدد الأعمدة (A إلى Z من اليسار)، والصفوف (1، 2… من الأعلى)، وأبعاد الجدار بالمتر (اختيارية)، وملاحظة تصف مرجعها على الجدار. API: `POST /api/walls` بحقل `grid`، و`PUT /api/walls/{id}/grid`.
-- **المساحة بالمتر المربع:** إذا سُجلت الأبعاد يظهر لكل منطقة `area_m2` = النسبة من الصورة × العرض × الارتفاع. هي **تقديرية**، وتصح فقط إذا غطّت الصورة واجهة الجدار كاملة ومأخوذة من الأمام تقريبًا.
-- **التاريخ محفوظ:** كل فحص يحتفظ بنسخة من الشبكة التي حُلل بها مع رقم إصدارها. تغيير شبكة الجدار لا يغيّر الفحوص المعتمدة. يمكن تطبيقها على غير المعتمدة (خيار عند الحفظ، أو زر في صفحة الحالة)، ويُسجل ذلك في سجل التعديلات.
-- **بدون شبكة خاصة** يُستخدم الافتراضي `HCC_GRID_COLS`×`HCC_GRID_ROWS` (6×4) ويظهر «مؤقتة». المقارنة الزمنية تنبّه إذا حُللت الحالتان بشبكتين مختلفتين.
-- قواعد البيانات القديمة تُحدَّث تلقائيًا (يُضاف عمود `walls.grid` عند التشغيل).
+**Temporal comparison:** ORB + RANSAC alignment with lighting normalization (CLAHE), then region-level comparison (new / grown / unchanged / not visible). Raw pixel changes are shown only as low-confidence candidates.
 
-## التشغيل
+**Click-to-segment:** an optional SAM 2 integration (with an OpenCV GrabCut fallback) lets the specialist click inside a damaged area to outline it. The tool draws boundaries only; it never decides the damage type.
 
-### محليًا (للتطوير)
+## Architecture
+
+```
+backend/app/
+  api/          FastAPI routes (walls, inspections, regions, comparisons, knowledge, audit)
+  agents/       LangGraph workflow and provisional priority rules
+  vision/       quality checks, detectors, segmenters, registration, change detection, rendering
+  privacy/      face anonymizer (YuNet + Haar)
+  rag/          closed-library retrieval with citations
+  reports/      HTML report generator
+  services/     inspections, comparisons, audit, storage, grids, auth, Excel/GeoJSON export
+  database/     SQLAlchemy models and sessions
+  evaluation/   Precision / Recall / F1 / IoU
+frontend/src/   React + TypeScript + Konva (RTL Arabic UI)
+knowledge_base/ sources, treatments, damage glossary (draft)
+scripts/        dataset generation, training, evaluation, demo tooling
+tests/          pytest suite
+```
+
+**Stack:** Python, FastAPI, SQLAlchemy (SQLite or PostgreSQL), LangGraph, OpenCV, React 19, TypeScript, Vite, Konva, Docker Compose, GitHub Actions.
+
+## Getting started
+
+### Local development
 
 ```bash
-# الخلفية (Python 3.11+)
+# Backend (Python 3.11+)
 pip install -r requirements.txt
 cd backend && python -m uvicorn app.main:app --reload --port 8000
 
-# الواجهة (Node 20+) في نافذة أخرى
+# Frontend (Node 20+), in another terminal
 cd frontend && npm install && npm run dev
-# افتح http://localhost:5173
+# open http://localhost:5173
 ```
 
-**أول مرة:** أنشئ حسابًا للدخول (لا توجد صفحة تسجيل مفتوحة):
-`python scripts/manage_users.py create` — الدور «مساعد» يرفع ويعدّل، و«مختص» وحده يعتمد.
+Copy `.env.example` to `.env` to configure the backend (all variables start with `HCC_`). The first time, create a user: `python scripts/manage_users.py create`. The *assistant* role uploads and edits; only the *specialist* role can approve.
 
-يستخدم SQLite افتراضيًا (`data/hcc.db`) ويحفظ الصور في `data/storage/`.
-للعرض بمناطق وهمية تُظهر كل الألوان: `HCC_DETECTOR=mock python -m uvicorn app.main:app`.
+To demo every color in the damage key, run with `HCC_DETECTOR=mock`.
 
 ### Docker (PostgreSQL)
 
 ```bash
 docker compose up -d --build
-# الواجهة: http://localhost:8080   — واجهة API: http://localhost:8000/docs
-SMOKE_USER=<حساب> SMOKE_PASSWORD=<كلمة السر> bash scripts/smoke_test.sh     # فحص من الطرف للطرف عبر nginx على المنفذ 8080 (يحتاج حسابًا موجودًا لأن الدخول مطلوب)
-docker compose down            # إيقاف (أضف -v لحذف قاعدة البيانات والصور)
+# UI: http://localhost:8080   API docs: http://localhost:8000/docs
+docker compose down      # add -v to also delete the database and images
 ```
 
-`scripts/smoke_test.sh` يتأكد من: صحة الخلفية، وتقديم الواجهة عبر nginx، وإنشاء جدار بشبكته، ورفع صورة فيها شخصان (يجب طمس الوجهين وعدم حفظ الأصل)، ومواقع المناطق ضمن شبكة الجدار، والمساحة بالمتر، والصورة والخريطة والتقرير.
-على GitHub يشغّل `.github/workflows/ci.yml` مع كل push: الاختبارات على SQLite وPostgreSQL 16، واختبارات الواجهة وبناؤها، ثم `docker compose up --build` و`smoke_test.sh`.
-
-### صور للتجربة
+### Sample images
 
 ```bash
-python scripts/make_synthetic_samples.py   # يكتب sample_data/synthetic/
+python scripts/make_synthetic_samples.py   # writes sample_data/synthetic/
 ```
 
-هذه صور **اصطناعية** (نسيج مرسوم وتشققات مرسومة) لاختبار سير العمل فقط، وليست جدرانًا حقيقية.
-ضع صور الطريف الحقيقية في `sample_data/real/` مع توثيق المصدر والترخيص (انظر `sample_data/README.md`).
+These are **synthetic** images for exercising the workflow, not real walls.
 
-## الاختبارات
+## Testing
 
 ```bash
-python -m pytest -q tests                 # 177 اختبارًا (رؤية، تحديد ذكي، قاعدة معرفة، API، مقاييس، تطابق الألوان، الشبكة لكل جدار، طمس الوجوه)
-HCC_TEST_DATABASE_URL=postgresql+psycopg://hcc:hcc@localhost/hcc python -m pytest -q tests   # على PostgreSQL
-cd frontend && npm test && npm run build
+python -m pytest -q tests                  # backend: vision, privacy, knowledge base, API, metrics, grids
+cd frontend && npm test && npm run build  # frontend tests and type-checked build
 ```
 
-تشمل الاختبارات: رفض الصور الضبابية والمظلمة ومنخفضة الدقة، عدم اختراع معالجة لتلف غير مؤكد، رفض أي مصدر غير مقروء
-أو بلا رقم صفحة ومقتطف، رفض معالجة غير موجودة في المكتبة، دورة المراجعة كاملة مع السجل، إلغاء الاعتماد بعد التعديل،
-المقارنة الزمنية على صورتين بزاوية وإضاءة مختلفتين، وفشل المحاذاة بشكل صريح عند صور غير مرتبطة،
-الشبكة لكل جدار (المواقع، المتر المربع، بقاء المعتمد، إعادة الربط، ترحيل قاعدة قديمة)، وطمس وجوه حقيقية في صور فيها أشخاص (`tests/fixtures/`).
+CI (`.github/workflows/ci.yml`) runs the backend suite on SQLite and PostgreSQL 16, the frontend tests and build, and an end-to-end smoke test against the full Docker Compose stack.
 
-### طمس الوجوه: ما اختُبر
+The tests include behavior checks that matter for a safety-sensitive tool: blurry and dark photos are rejected, no treatment is invented for unconfirmed damage, sources without a page number or excerpt are refused, editing an approved case revokes its approval, and alignment fails explicitly on unrelated images.
 
-صور الاختبار جدار تركيبي أُلصقت عليه صورة رائدة الفضاء من ناسا (ملكية عامة، من بيانات scikit-image). النتائج (التفاصيل في `backend/app/privacy/models/README.md`):
+## From prototype to real model
 
-| الحالة | Haar | YuNet |
-|---|---|---|
-| وجه مستقيم، كبير أو صغير | طُمس | طُمس |
-| وجه مائل 25° و30° و45° | **فات** | طُمس |
-| وجه صغير جدًا (~70 بكسل) | **فات** | طُمس (مع رقعة صغيرة خاطئة بجانبه) |
-| وجه معتم أو مغطى جزئيًا | **فات** | طُمس |
-| جدار بلا أشخاص | لا شيء | لا شيء |
+1. Collect real photos, correct the regions and have specialists approve them.
+2. Export approved polygons in COCO format with `scripts/export_annotations.py`.
+3. Train a segmentation model and enable it with `HCC_DETECTOR=model HCC_MODEL_WEIGHTS=...`.
+4. Run `scripts/evaluate.py` to compare agent suggestions with specialist decisions (Precision, Recall, F1, IoU per damage type). No accuracy figures are shown in the product before this evaluation exists.
 
-لم يُختبر على صور ميدانية من الطريف بعد، والإخفاء اليدوي يبقى ضروريًا. لإعادة تنزيل النموذج: `python scripts/download_models.py`.
+## Known limitations
 
-## هيكل المشروع
+- The prototype detector does not classify paint loss, missing sections or edge erosion; these are added manually.
+- It can confuse cracks with joints, ornament and shadows. It may also flag people in the frame as "unconfirmed damage" (the reviewer deletes them).
+- Face detection was tested on composite images only; manual masking remains necessary.
+- The knowledge base draws on a 1978 US National Park Service brief on adobe buildings and a conservation manual for At-Turaif. It is not specific to Najdi architecture, and every entry is marked unapproved.
+- Per-wall grids divide the *photo*, not the wall itself, so locations are only comparable if the wall is photographed in full from the same position. Area in m² is an estimate that does not correct for perspective.
+- The UI is Arabic-only (RTL) and runs locally; nothing is sent to cloud services.
+- Accounts: no admin page, no password recovery, cookies are not `Secure` unless `HCC_COOKIE_SECURE=true` behind HTTPS.
 
-```
-backend/app/
-  api/          نقاط FastAPI (walls, inspections, regions, comparisons, knowledge, audit)
-  agents/       workflow.py (LangGraph) + rules.py (قواعد الأولوية والكفاية المؤقتة)
-  vision/       quality, detectors/{heuristic,mock,segmentation_model}, segmenters/{sam2_adapter,grabcut}, registration, change, render
-  privacy/      anonymizer.py + YuNet + ملفات Haar (models/README.md: المصادر والرخص والنتائج)
-  rag/          knowledge_base.py (استرجاع مغلق مع المصادر)
-  reports/      generator.py + templates/report.html
-  services/     inspections, comparisons, audit, storage, grids (الشبكة لكل جدار), export (Excel/GeoJSON للحالات المعتمدة)
-  database/     SQLAlchemy models + session
-  evaluation/   metrics.py (Precision / Recall / F1 / IoU)
-frontend/src/   React + TypeScript + Konva (9 أقسام، RTL)
-knowledge_base/ sources.json + treatments_*.json + damage_glossary.json (مسودة)
-scripts/        make_synthetic_samples.py, export_annotations.py, evaluate.py, download_models.py, smoke_test.sh
-docs/challenge/ شريحتا خريطة الإجراءات والمعايير من التحدي
-tests/
-```
+## Sources
 
-## الانتقال إلى نموذج حقيقي
+- U.S. National Park Service, *Preservation Brief 5: Preservation of Historic Adobe Buildings* (Tiller & Look, 1978), public domain.
+- Lord Cultural Resources, *Atturaif Living Museum Conservation Manual* (2008), Annex A of the UNESCO nomination file, document 168965 (<https://whc.unesco.org/document/168965>). Copyrighted; summarized with section references and not reviewed by a specialist.
 
-1. اجمع صورًا حقيقية للطريف، وارفعها، وصحح المناطق واعتمدها من مختصين.
-2. `python scripts/export_annotations.py export/` يصدّر المضلعات المعتمدة بصيغة COCO لتدريب YOLO-seg أو SegFormer.
-3. فعّل النموذج: `HCC_DETECTOR=model HCC_MODEL_WEIGHTS=...` (انظر `vision/detectors/segmentation_model.py`).
-4. `python scripts/evaluate.py` يقارن ما اقترحه الوكيل (نسخة محفوظة لحظة التحليل) بما اعتمده المختص، ويحسب Precision وRecall وF1 وIoU لكل نوع.
-   لا تُعرض أي أرقام دقة في النظام قبل هذا التقييم.
+## Documentation
 
-## نموذج مدرّب على بيانات اصطناعية (للتجربة فقط)
+- [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md): project plan and handoff log (Arabic)
+- [`docs/CAPTURE_PROTOCOL.md`](docs/CAPTURE_PROTOCOL.md): field photography protocol (draft)
+- [`docs/DATASETS.md`](docs/DATASETS.md): dataset notes
+- [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md): demo walkthrough
 
-مسار تدريب وتقييم كامل يعمل دون صور حقيقية، لإثبات أن الكاشف قابل للاستبدال بنموذج مدرب:
+## License
 
-```bash
-pip install scikit-learn joblib
-python scripts/train_synthetic.py                 # يولّد 150 صورة اصطناعية بتسميات ويدرّب (≈ نصف دقيقة)
-python scripts/eval_synthetic.py --out docs/synthetic_eval.json   # تقييم على صور اصطناعية محجوزة
-HCC_DETECTOR=synthetic_model python -m uvicorn app.main:app --port 8000
-```
-
-- المولّد (`vision/synthetic.py`) يرسم خمسة أنواع تلف بتسميات دقيقة، والنموذج (`vision/detectors/pixel_model.py`) مصنّف بكسلات (HistGradientBoosting).
-- كل مخرجاته تحمل المصدر **«نموذج مدرّب على بيانات اصطناعية»** وتنبيه صريح في الواجهة والتقرير، ولا تُعد مُتحققة.
-- ⚠️ الأرقام في `docs/synthetic_eval.json` تقيس قدرة النموذج على تقليد المولّد نفسه، **وليست دقة على جدران الطريف**. على صور حقيقية يُتوقع أداء أضعف بكثير، ولا تُعرض هذه الأرقام داخل النظام.
-- الاستبدال بنموذج حقيقي: صدّر التعليقات المعتمدة بـ `scripts/export_annotations.py`، ودرّب بها، وقيّم بـ `scripts/evaluate.py`.
-
-## أداة التحديد الذكي (SAM 2)
-
-في خريطة التلف، زر **«تحديد ذكي»**: ينقر المختص داخل منطقة التلف (Shift+نقر لنقطة خارجها) فيرسم النظام حدودها،
-ثم يحفظها كمنطقة جديدة بنوع يختاره، أو يطبقها على حدود منطقة موجودة. الأداة ترسم الحدود فقط ولا تحدد نوع التلف،
-وكل استخدام يُسجل في سجل التعديلات مع اسم الأداة.
-
-- **بدون إعداد:** تعمل ببديل OpenCV GrabCut، وهو تقريبي ويظهر تنبيه بذلك في الواجهة.
-- **لتفعيل SAM 2:**
-  ```bash
-  pip install -r requirements-sam2.txt
-  python scripts/download_sam2.py tiny      # يطبع متغيرات البيئة المطلوبة
-  HCC_SEGMENTER=sam2 HCC_SAM2_CHECKPOINT=models/sam2.1_hiera_tiny.pt \
-    HCC_SAM2_CONFIG=configs/sam2.1/sam2.1_hiera_t.yaml python -m uvicorn app.main:app
-  ```
-  أو `HCC_SAM2_MODEL_ID=facebook/sam2.1-hiera-tiny` للتنزيل من Hugging Face.
-
-> المحول (`vision/segmenters/sam2_adapter.py`) مكتوب على واجهة `SAM2ImagePredictor` الرسمية، ومختبر في المشروع بنموذج بديل
-> يحاكيها، لأن أوزان SAM 2 لم يمكن تنزيلها في بيئة التطوير. أول تشغيل حقيقي له يحتاج تأكيدًا على جهاز يملك الأوزان.
-
-## الافتراضات الحالية
-
-- الواجهة عربية فقط (RTL). التشغيل محلي، ولا يُرسل أي شيء لخدمات سحابية.
-- الشبكة المرجعية تُعرّف لكل جدار، وتُقسَّم على **الصورة** لا على الجدار نفسه: تصح المواقع إذا صُوّر الجدار كاملًا ومن نفس النقطة في كل زيارة. لا توجد بعد علامات مرجعية تُكتشف آليًا.
-- المساحة بالمتر المربع تقديرية من أبعاد الجدار المسجلة ولا تصحح المنظور. بدون أبعاد تبقى نسبة من الصورة.
-- قواعد الأولوية مؤقتة وموثقة في التقرير.
-- الدخول بحسابات يُنشئها الفريق (`scripts/manage_users.py`)؛ الاعتماد للمختص فقط، واسم المعتمد في السجل والتقرير يؤخذ من حسابه.
-
-## القيود المعروفة
-
-- الكاشف التجريبي لا يصنف تقشر الطلاء ولا فقدان الأجزاء ولا تآكل الحواف آليًا؛ هذه تُضاف يدويًا حتى يتوفر نموذج مدرب.
-- قد يخلط بين التشققات والفواصل والزخارف والظلال، والمناطق الداكنة تُعلّم "غير مؤكدة" دائمًا.
-- كاشف الوجوه YuNet اختُبر على صور مركّبة فقط؛ لذلك يبقى الإخفاء اليدوي والتنبيه في الواجهة.
-- قد يحدد كاشف التلف الحالي **أجسام الأشخاص** في الصورة كمناطق «تلف غير مؤكد». يحذفها المختص عند المراجعة، والأفضل التصوير بدون زوار.
-- مسرد التلف مسودة كتبها فريق التطوير، وتُستبدل بالمسرد المعتمد.
-- قاعدة المعرفة مأخوذة من مرجع أمريكي عام 1978 عن مباني الأدوبي، وليست خاصة بالعمارة النجدية، وكل مدخلاتها "غير معتمدة".
-- ميل زاوية التصوير يُقدَّر من الخطوط المستقيمة في الصورة ويُعرض كتنبيه فقط (لا يرفض الصورة). الرقم تقريبي لأنه يفترض عدسة هاتف نموذجية، وقد يخطئ بنحو 40% إذا كانت العدسة غير ذلك، وكثيرًا ما يكون «غير قابل للقياس» في الجدران الطينية قليلة الخطوط. الحد المقبول للميل لم يحدده مختص بعد.
-- الحسابات: لا اعتماد مزدوج ولا صفحة إدارة ولا استعادة كلمة سر، والكوكي بلا HTTPS افتراضيًا (`HCC_COOKIE_SECURE=true` خلف HTTPS).
-
-## المصادر المستخدمة
-
-- U.S. National Park Service, *Preservation Brief 5: Preservation of Historic Adobe Buildings* (Tiller & Look, 1978) — مصدر عام (ملك عام) بُنيت عليه 8 معالجات.
-- Lord Cultural Resources, *Atturaif Living Museum Conservation Manual* (2008)، الملحق A من ملف ترشيح حي الطريف، وثيقة اليونسكو 168965 (<https://whc.unesco.org/document/168965>) — بُنيت عليه 7 معالجات خاصة بالطريف، بتلخيص عربي ورقم القسم (مصدر محمي بحقوق النشر، قُرئ عبر أداة آلية ولم يراجعه مختص).
-- مدرجة لكن **غير مقروءة** ولا يُستشهد بها: Getty Conservation Institute, *Terra Literature Review* (2008)؛ ICOMOS-ISCS, *Illustrated glossary on stone deterioration patterns*.
-
-## لقطات (على صور اصطناعية)
-
-| | |
-|---|---|
-| ![لوحة التحكم](docs/screenshots/dashboard.jpg) | ![خريطة التلف](docs/screenshots/atlas-editor.jpg) |
-| ![المقارنة الزمنية](docs/screenshots/temporal-comparison.jpg) | ![التقرير](docs/screenshots/report.jpg) |
+No license has been specified yet. Until one is added, all rights are reserved by the authors.
